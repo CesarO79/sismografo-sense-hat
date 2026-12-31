@@ -4,6 +4,17 @@ Vigila las vibraciones con el acelerómetro del Sense HAT, registra cada sacudid
 
 > **Proyecto educativo. No es una alerta sísmica.** No avisa antes de un sismo, solo nota movimientos claros y puede confundir un portazo o un camión con un temblor. Sigue siempre las alertas oficiales.
 
+![Página del sismógrafo con la señal en vivo, la forma de un evento y la lista de eventos](docs/pagina.png)
+
+*Captura con medidas reales de la placa.*
+
+<details>
+<summary>Ver en pantalla estrecha</summary>
+
+![La misma página en una ventana estrecha](docs/pantalla-estrecha.png)
+
+</details>
+
 ## Características
 
 - Unas 60 medidas por segundo.
@@ -63,6 +74,10 @@ La matriz se apaga 10 segundos después del evento y recupera el dibujo anterior
 | Golpe | Dura menos de 2 segundos |
 | Vibración | Dura 2 segundos o más |
 | Placa movida | La placa queda con otra inclinación |
+
+### Lecturas falsas del sensor
+
+El acelerómetro LSM9DS1 puede entregar un dato a medio actualizar, lo que produce saltos falsos de 0.0625 g (unos 61 gal). El programa activa la opción *Block Data Update* del sensor y descarta los saltos sueltos que quedan. Si ves golpes repetidos de unos 61 gal y duración 0, inclina un poco la placa.
 
 ## Configuración
 

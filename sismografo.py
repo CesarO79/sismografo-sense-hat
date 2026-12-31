@@ -5,8 +5,10 @@ en la matriz de luces y publica una página web en http://localhost:8081
 
 Proyecto educativo: NO es un sistema de alerta sísmica.
 """
+import fcntl
 import json
 import math
+import os
 import sqlite3
 import threading
 import time
@@ -203,10 +205,49 @@ class Web(BaseHTTPRequestHandler):
 
 # ---------- Programa principal ----------
 
+def activar_lectura_completa():
+    """Evita que el sensor mezcle medio dato viejo con medio nuevo al leerlo.
+
+    Sin esto aparecen saltos falsos de 0.0625 g (unos 61 gal). Activa el bit
+    BDU del registro CTRL_REG8 del LSM9DS1, que la librería no configura.
+    """
+    bus = os.open("/dev/i2c-1", os.O_RDWR)
+    try:
+        fcntl.ioctl(bus, 0x0706, 0x6A)  # I2C_SLAVE_FORCE, dirección del acelerómetro
+        os.write(bus, bytes([0x22]))
+        valor = os.read(bus, 1)[0]
+        os.write(bus, bytes([0x22, valor | 0x40]))
+        os.write(bus, bytes([0x22]))
+        if not os.read(bus, 1)[0] & 0x40:
+            raise SystemExit("No se pudo configurar el acelerómetro")
+    finally:
+        os.close(bus)
+
+
+def quitar_saltos(entrada):
+    """Corrige los pocos saltos falsos de 0.0625 g que aún deja pasar el sensor.
+
+    Solo actúa si el salto dura una medida y la anterior y la siguiente coinciden.
+    """
+    previa = actual = None
+    for siguiente in entrada:
+        if previa:
+            t, ejes = actual
+            ejes = list(ejes)
+            for i, (a, b) in enumerate(zip(previa[1], siguiente[1])):
+                salto = abs(ejes[i] - (a + b) / 2)
+                if abs(a - b) < 0.015 and abs(salto - 0.0625) < 0.008:
+                    ejes[i] = (a + b) / 2
+            actual = (t, ejes)
+            yield actual
+        previa, actual = actual, siguiente
+
+
 def medidas(sense):
     """Entrega (tiempo, ejes) a la velocidad del sensor, unas 60 veces por segundo."""
     sense.set_imu_config(False, False, True)
     sense.get_accelerometer_raw()  # Enciende el sensor
+    activar_lectura_completa()
     imu = sense._imu  # Acceso directo: la función pública es demasiado lenta
     ultima = time.monotonic()
     while True:
@@ -229,7 +270,7 @@ def main():
     servidor = ThreadingHTTPServer((DIRECCION, PUERTO), Web)
     threading.Thread(target=servidor.serve_forever, daemon=True).start()
     print(f"Sismógrafo en marcha: http://localhost:{PUERTO}")
-    for t, ejes in medidas(sense):
+    for t, ejes in quitar_saltos(medidas(sense)):
         evento = detector.procesar(t, ejes)
         luces.actualizar(t, detector.evento)
         if evento:
