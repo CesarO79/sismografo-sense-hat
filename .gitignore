@@ -1,0 +1,5 @@
+# Eventos registrados por cada sismógrafo
+eventos.db
+eventos.db-*
+
+__pycache__/

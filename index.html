@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sismógrafo casero</title>
+<style>
+:root{color-scheme:light dark;--fondo:#f5f5f5;--sup:#fff;--t1:#191919;--t2:#666;--serie:#257de0;--rej:#e7e7e7;--eje:#c2c2c2}
+@media(prefers-color-scheme:dark){:root{--fondo:#101010;--sup:#191919;--t1:#efefef;--t2:#9c9c9c;--serie:#338ced;--rej:#303030;--eje:#474747}}
+*{box-sizing:border-box} body{margin:0;padding:24px 16px;background:var(--fondo);color:var(--t1);font:16px system-ui,sans-serif}
+main{max-width:900px;margin:auto} h1{font-size:24px;margin:0 0 4px} h2{font-size:16px;margin:0 0 8px} p{margin:0;color:var(--t2)}
+.caja{background:var(--sup);border-radius:8px;padding:16px;margin-top:12px;position:relative}
+#estado{font-weight:600;color:var(--t1);margin-top:12px}
+svg{display:block;width:100%;height:200px} svg text{fill:var(--t2);font-size:12px;font-variant-numeric:tabular-nums}
+.nota{position:absolute;top:44px;pointer-events:none;background:var(--sup);border:1px solid var(--eje);border-radius:6px;padding:6px 10px;font-size:13px;color:var(--t2);white-space:nowrap}
+.nota b{display:block;color:var(--t1);font-size:15px}
+.tabla{overflow:auto;max-height:400px} table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--rej);white-space:nowrap} td.n,th.n{text-align:right} tr.sel{background:var(--fondo)}
+button{font:inherit;padding:4px 10px;border:1px solid var(--eje);border-radius:6px;background:var(--sup);color:var(--t1);cursor:pointer}
+i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px} .leve{background:#0aac23}.media{background:#f2a600}.fuerte{background:#ec4647}
+</style></head><body><main>
+<h1>Sismógrafo casero</h1><p>Proyecto educativo. No es una alerta sísmica: sigue las alertas oficiales.</p>
+<p id="estado" role="status">Conectando…</p>
+<section class="caja"><h2>Vibración en vivo, últimos 30 segundos (gal)</h2><div id="vivo"></div></section>
+<section class="caja" id="detalle" hidden><h2 id="titulo"></h2><div id="forma"></div></section>
+<section class="caja"><h2>Últimos eventos</h2><p id="vacio">Aún no hay eventos. Da un golpecito en la mesa para probar.</p>
+<div class="tabla"><table hidden id="tabla"><thead><tr><th>Hora</th><th>Tipo</th><th>Intensidad</th><th class="n">Máximo (gal)</th><th class="n">Duración (s)</th><th></th></tr></thead><tbody id="filas"></tbody></table></div></section>
+</main><script>
+const $=id=>document.getElementById(id);let elegido=null,forma=null,ultimo=-1,vivo=null;const cursor={};
+const num=v=>v.toLocaleString('es-MX',{minimumFractionDigits:1,maximumFractionDigits:1});
+const hora=e=>new Date(e.ts*1000).toLocaleString('es-MX',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})+(e.hora_ok?'':' (hora dudosa)');
+function el(n,a={},t){const e=document.createElementNS('http://www.w3.org/2000/svg',n);for(const k in a)e.setAttribute(k,a[k]);if(t!=null)e.textContent=t;return e}
+function grafica(id,P,x0,x1,texto){
+  const caja=$(id),W=caja.clientWidth,H=200,I=48,D=12,A=10,B=24;if(!P.length||!W)return;
+  const hi=Math.max(20,Math.max(...P.map(p=>p[1]))*1.1),x=s=>I+(s-x0)/(x1-x0)*(W-I-D),y=v=>H-B-v/hi*(H-A-B);
+  const s=el('svg',{viewBox:`0 0 ${W} ${H}`,role:'img','aria-label':`${texto}. Máximo ${num(Math.max(...P.map(p=>p[1])))} gal.`});
+  for(let i=0;i<4;i++){const v=hi*i/3;s.append(el('line',{x1:I,x2:W-D,y1:y(v),y2:y(v),stroke:i?'var(--rej)':'var(--eje)'}),el('text',{x:I-8,y:y(v)+4,'text-anchor':'end'},Math.round(v)))}
+  for(let i=0;i<=4;i++){const v=x0+(x1-x0)*i/4;s.append(el('text',{x:x(v),y:H-6,'text-anchor':i===0?'start':i===4?'end':'middle'},(x1-x0<10?num(v):Math.round(v))+' s'))}
+  s.append(el('path',{d:P.map((p,i)=>(i?'L':'M')+x(p[0]).toFixed(1)+' '+y(p[1]).toFixed(1)).join(''),fill:'none',stroke:'var(--serie)','stroke-width':2,'stroke-linejoin':'round'}));
+  const l=el('line',{y1:A,y2:H-B,stroke:'var(--t2)',visibility:'hidden'}),nota=document.createElement('div');nota.className='nota';nota.hidden=true;s.append(l);caja.replaceChildren(s,nota);
+  const ver=X=>{let k=0;P.forEach((p,i)=>{if(Math.abs(x(p[0])-X)<Math.abs(x(P[k][0])-X))k=i});const q=x(P[k][0]);l.setAttribute('x1',q);l.setAttribute('x2',q);l.setAttribute('visibility','visible');
+    const b=document.createElement('b');b.textContent=num(P[k][1])+' gal';nota.replaceChildren(b,num(P[k][0])+' s');nota.hidden=false;nota.style.left=(q>W/2?q+4-nota.offsetWidth:q+28)+'px'};
+  s.onpointermove=e=>{cursor[id]=e.clientX-s.getBoundingClientRect().left;ver(cursor[id])};s.onpointerleave=()=>{cursor[id]=null;l.setAttribute('visibility','hidden');nota.hidden=true};
+  if(cursor[id]!=null)ver(cursor[id]);
+}
+const pedir=async u=>{const r=await fetch(u);if(!r.ok)throw 0;return r.json()};
+const verForma=()=>forma&&grafica('forma',forma,forma[0][0],forma[forma.length-1][0],'Forma del evento');
+async function abrir(e){try{forma=await pedir('/senal?id='+e.id)}catch{return}elegido=e.id;$('detalle').hidden=false;$('titulo').textContent=`Evento del ${hora(e)} (gal; 0 s = inicio)`;verForma();marcar()}
+const marcar=()=>document.querySelectorAll('#filas tr').forEach(r=>r.className=r.dataset.id==elegido?'sel':'');
+function lista(E){
+  $('vacio').hidden=E.length>0;$('tabla').hidden=!E.length;
+  $('filas').replaceChildren(...E.map(e=>{const r=document.createElement('tr');r.dataset.id=e.id;const c=(t,n)=>{const d=document.createElement('td');d.textContent=t;if(n)d.className='n';r.append(d);return d};
+    c(hora(e));c(e.tipo[0].toUpperCase()+e.tipo.slice(1));const p=document.createElement('i');p.className=e.nivel;c(e.nivel[0].toUpperCase()+e.nivel.slice(1)).prepend(p);c(num(e.pico),1);c(num(e.duracion),1);
+    const b=document.createElement('button');b.textContent='Ver forma';b.onclick=()=>abrir(e);c('').append(b);return r}));marcar()}
+async function ciclo(){
+  if(!document.hidden)try{const v=await pedir('/vivo');vivo=v.senal;$('estado').textContent=!v.activo?'⚠ El sensor no envía medidas':v.evento?'● Movimiento detectado':'✓ En calma';grafica('vivo',vivo,-30,0,'Vibración en vivo');
+    const E=await pedir('/eventos'),n=E.length?E[0].id:0;if(n!==ultimo){ultimo=n;lista(E)}}catch{$('estado').textContent='⚠ No hay conexión con el sismógrafo'}
+  setTimeout(ciclo,1000)}
+addEventListener('resize',()=>{if(vivo)grafica('vivo',vivo,-30,0,'Vibración en vivo');verForma()});ciclo();
+</script></body></html>
